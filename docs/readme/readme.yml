@@ -1,0 +1,79 @@
+# readme-kit spec · colours from scripts/模板/书库总览.css :root
+# primary = --accent #1c1c1e (ink: titles, buttons), accent = --star-on #f5a623 (rating stars, "fun fact" box)
+name: ebook-assistant-skill
+kicker: Claude Code skill · local ebook library
+glyph: "书"
+tagline: Drop books in an inbox, say "tidy the inbox", and an AI files, renames and indexes them by one fixed rulebook.
+tags: [one book = one folder, bilingual names, one-command rebuild, offline HTML bookshelf, Obsidian notes]
+colors:
+  primary: "#1c1c1e"
+  accent: "#f5a623"
+
+architecture:
+  title: Files live in one place, finding them is the index's job
+  columns:
+    - title: You
+      arrow: asks
+      items:
+        - {name: 00-收件箱/, note: "Inbox: drop downloads here, messy names and all"}
+        - {name: "\"tidy the inbox\"", note: "One sentence to Claude Code, Codex, Cursor …", highlight: true}
+    - title: The AI follows
+      arrow: then runs
+      items:
+        - {name: SKILL.md + AGENTS.md, note: "Short entry: the iron rules and where to read more"}
+        - {name: 整理规则.md, note: "The rulebook: naming, categories, never delete silently", highlight: true}
+    - title: Generator
+      arrow: writes
+      items:
+        - {name: build_index.py, note: "Scans the disk, stable 8-digit id per book, duplicate alarm", highlight: true}
+        - {name: build_html.py, note: "Turns the catalogue and your cards into one HTML page"}
+    - title: Out
+      items:
+        - {name: 书库总览.html, note: "Offline bookshelf: covers, ratings, search, dark mode", highlight: true}
+        - {name: _索引/书目/*.md, note: "One Obsidian note per book, with links"}
+        - {name: 文件清单.tsv, note: "Every file with size and md5, to verify or restore"}
+  caption: Disk facts are scanned, never typed. Your opinions live in two TSV files and in notes the generator never overwrites.
+
+flow:
+  title: One tidy-up, start to finish
+  steps:
+    - {title: Drop in, text: "New books land in 00-收件箱/."}
+    - {title: Ask, text: "\"Tidy the inbox\" to your AI tool."}
+    - {title: Name, text: "中文书名 English Title - 作者 Author."}
+    - {title: File, text: "One folder per book, in one category."}
+    - {title: Log, text: "Every move written to _操作日志/, so it can be undone."}
+    - {title: Rebuild, text: "build_index.py: notes, catalogue, manifest, HTML."}
+    - {title: Verify, text: "--verify: nothing lost, nothing changed."}
+
+stats:
+  title: What the installer sets up, and what one rebuild did
+  tiles:
+    - {value: "14", label: "category folders created by install.sh"}
+    - {value: "8", label: "demo books indexed, 3 with audio"}
+    - {value: "15", label: "files fingerprinted with md5"}
+    - {value: "0.06 s", label: "to rebuild everything (measured)"}
+  bars_title: "Demo library: what one run of build_index.py wrote"
+  bars:
+    - {label: "Category notes (_索引/分类/)", value: 14}
+    - {label: "File manifest rows (文件清单.tsv)", value: 15, highlight: true}
+    - {label: "Book notes (_索引/书目/)", value: 8}
+    - {label: "Author notes (_索引/作者/)", value: 8}
+    - {label: "Catalogue rows (library.csv)", value: 8}
+  source: "Run 2026-12-05 on a demo library of 8 public-domain titles. Counted with ls and wc in the generated _索引/ folder; time from `time python3 _索引/build_index.py`."
+
+terminal:
+  title: Install into a demo library, rebuild, verify
+  lines:
+    - "$ ./install.sh …/lib-demo"
+    - "  ✓ .claude/skills/library-keeper/"
+    - "  ✓ _索引/整理规则.md"
+    - "  ✓ AGENTS.md"
+    - "  ✓ 14 个分类目录"
+    - "$ cd …/lib-demo && python3 _索引/build_index.py"
+    - "✅ 索引已生成：8 本书 / 8 位作者 / 0 个标签 / 清单 15 个文件"
+    - "📝 3 本书还没写卡片（HTML 里会显示占位图和提示）："
+    - "      01-思维与决策/谈谈方法 Discourse on the Method - 勒内·笛卡尔 René Descartes"
+    - "      …"
+    - "✅ 书库总览.html 已更新：8 本，3 本有真实封面"
+    - "$ python3 _索引/build_index.py --verify"
+    - "✅ 与清单完全一致，15 个文件，无重复。"

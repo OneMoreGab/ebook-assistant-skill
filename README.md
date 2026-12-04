@@ -1,205 +1,172 @@
-# 📚 ebook-assistant-skill
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/banner-dark.svg"><img alt="ebook-assistant-skill: drop books in an inbox, say 'tidy the inbox', and an AI files, renames and indexes them by one fixed rulebook." src="docs/readme/banner-light.svg" width="100%"></picture>
 
-一套**用 AI 管理本地电子书库**的完整方案：规则 + 生成器 + Claude Code Skill。
+<p align="center">
+  <img alt="Licence MIT" src="https://img.shields.io/badge/licence-MIT-1c1c1e">
+  <img alt="Python 3, standard library only" src="https://img.shields.io/badge/python-3%20·%20stdlib%20only-1c1c1e">
+  <img alt="Claude Code skill" src="https://img.shields.io/badge/Claude%20Code-skill-f5a623">
+  <img alt="Also read by Codex, Cursor, Gemini CLI through AGENTS.md" src="https://img.shields.io/badge/AGENTS.md-Codex%20·%20Cursor%20·%20Gemini-f5a623">
+</p>
 
-装进任意一个装满 epub/pdf/mobi/有声书的文件夹，你就能对着 AI 说
-「整理一下收件箱」「这批新书归个类」「把书名规范一下」，而它每次都按同一套规则做，
-并且**每次都以重建索引和网页总览收尾**。
+## 1 · What it is
 
----
+**For anyone with a folder full of downloaded ebooks and audiobooks: a rulebook, two small Python scripts and a Claude Code skill that turn the mess into a tidy, searchable library, and keep it tidy.**
 
-## 它解决什么问题
+Downloaded books arrive as a tangle: one title spread over three folders (a PDF, an EPUB, 8 audio parts), file names full of junk like `【精品汇-412】` or `@www.xxx.com`, the same author spelled two ways. You drop them in an inbox and tell your AI tool "tidy the inbox". It renames and files every book by the same written rules, logs every move so it can be undone, and always finishes by rebuilding the index, a manifest of every file, and an offline web page of your whole shelf.
 
-下载来的电子书天然是一团乱麻：
+<img alt="The generated library overview page: the fiction shelf with three demo books, each with a cover, an audiobook badge, three star ratings, a one-line summary and a fun fact" src="docs/readme/shot-main.png" width="100%">
 
-- 同一本书散在三个文件夹里——一个装 PDF，一个装 EPUB，一个装 8 段有声书
-- 文件名里全是垃圾：`【精品汇-412】`、`@www.xxx.com`、`xg水印`、`ePUB eBOOK-ZAK`
-- 中文书只有中文名，英文书只有英文名，同一个作者一会儿叫 `Karl Popper` 一会儿叫 `卡尔·波普尔`
-- 一本书到底属于「投资」还是「思维」——分类学永远吵不完
-- 整理完三个月，又下了 80 本，一切归零
+<sub>Real output: `书库总览.html` written by [`scripts/build_html.py`](scripts/build_html.py). **Demo data:** a library of eight public-domain titles (Pride and Prejudice, Moby-Dick, Alice in Wonderland, Meditations …) made for this README; the summaries and star ratings are sample card data. The page itself is in Chinese, the language the rules were written for.</sub>
 
-这套方案的答案不是「更严格的文件夹」，而是**把「物理存放」和「检索」彻底分开**：
+## 2 · Architecture
 
-> 文件归分类管（一本书只能待一个地方），检索归索引层管（同一本书可以出现在任意多个地方）。
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/architecture-dark.svg"><img alt="Architecture: you drop books in 00-收件箱 and ask your AI tool to tidy it; the AI follows SKILL.md, AGENTS.md and the rulebook 整理规则.md; then it runs build_index.py and build_html.py, which write the HTML overview, one Obsidian note per book, and a file manifest" src="docs/readme/architecture-light.svg" width="100%"></picture>
 
----
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/flow-dark.svg"><img alt="One tidy-up in seven steps: drop in, ask, name, file, log, rebuild, verify" src="docs/readme/flow-light.svg" width="100%"></picture>
 
-## 三个核心设计
+## 3 · Screenshots
 
-### 1. 名字即身份：中文优先 · 中英双语 · 全库唯一
+<img alt="Top of the overview: 8 books, 6 categories, average recommendation 4.6, 3 with audio; a search box, a sort menu and one chip per category" src="docs/readme/shot-a.png" width="100%">
 
-书在文件系统里只有「名字」这一个把手，所以名字必须能唯一确定一本书：
+<sub>Top of the page: counts, search, sort and one chip per category. Books without a cover get a generated gradient placeholder (the blue tile).</sub>
+
+<p align="center"><img alt="Phone screen in dark mode: the Pride and Prejudice card with its cover, audiobook badge, ratings, summary and fun fact" src="docs/readme/shot-b.png" width="300"></p>
+
+<p align="center"><sub>The same single HTML file on a 390 px phone. It works offline and follows the system's dark mode.</sub></p>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/stats-dark.svg"><img alt="install.sh creates 14 category folders; the demo run indexed 8 books (3 with audio) and fingerprinted 15 files in 0.06 seconds; it wrote 14 category notes, 15 manifest rows, 8 book notes, 8 author notes and 8 catalogue rows" src="docs/readme/stats-light.svg" width="100%"></picture>
+
+### The three ideas
+
+**1. The name is the identity.** A book folder is always named `中文书名 English Title - 中文作者 English Author`, Chinese first, both languages, unique in the whole library. Every book gets a stable 8-character id, `md5(title|author)[:8]`: it survives a move to another category and changes only on a rename. Two books with the same id means a duplicate, and `build_index.py` says so.
 
 ```
-分类/  <中文书名> <English Title> - <中文作者> <English Author>/
-        ├── <书名>.epub / .pdf / .mobi
-        ├── cover.jpg
-        └── audio/<书名> - Part 001.mp3
+11-小说与故事/傲慢与偏见 Pride and Prejudice - 简·奥斯汀 Jane Austen/
+├── 傲慢与偏见 Pride and Prejudice.epub
+├── cover.jpg
+└── audio/傲慢与偏见 Pride and Prejudice - Part 001.mp3
 ```
 
-真实例子：
-
-```
-01-思维与决策/终身成长 Mindset - 卡罗尔·德韦克 Carol Dweck/
-09-编程与技术/Python编程：从入门到实践 Python Crash Course（第2版） - 埃里克·马瑟斯 Eric Matthes/
-11-小说与故事/正午的黑暗 Darkness at Noon - 阿瑟·库斯勒 Arthur Koestler/
-10-健康与兴趣/Super Dad Jokes/                    ← 作者查不到，就不写
-08-哲学与宗教/The Act of Creation - 阿瑟·库斯勒 Arthur Koestler/   ← 没中译本，就留英文
-```
-
-| 规则 | 说明 |
+| Rule | Why |
 |---|---|
-| 中文在前，英文在后 | 中文用户默认扫中文，英文用来跨库检索和对上原版 |
-| 多作者只写第一个 + ` 等` | 完整名单进 TSV，文件名不该扛这个负担 |
-| 版本用全角括号 | `（第2版）`、`（Routledge版）`、`（扫描版）` |
-| **查不到就留单语** | 自己发明的译名 = 错的元数据，比没有元数据更糟 |
+| Chinese first, English second | Chinese readers scan Chinese; the English finds the original edition. |
+| Several authors: first one + ` 等` | The full list goes in the TSV; a file name should not carry it. |
+| Editions in full-width brackets | `（第2版）`, `（扫描版）` |
+| **Cannot find it? Leave it in one language** | An invented translation is wrong metadata, which is worse than none. |
 
-唯一性由脚本守：每本书算一个 **8 位稳定编号 `md5(书名|作者)[:8]`**，
-换分类不变、改名才变。两本书撞号 = 重名，`build_index.py` 直接报警。
+**2. One command rebuilds everything.** `python3 _索引/build_index.py` scans the disk and writes the Markdown notes with `[[links]]`, a `README.md`, `library.json` / `library.csv`, `文件清单.tsv` (every file with its md5) and `书库总览.html`. The iron rule: every merge, move, rename or delete ends with this command, or the index and the disk disagree.
 
-### 2. 一条命令重建一切
+**3. Facts and opinions are stored apart.**
 
-```bash
-python3 _索引/build_index.py
-```
-
-扫盘 → Markdown 双链索引 → `README.md` → `library.json/csv` → `文件清单.tsv`（含 md5）→ **`书库总览.html`**。
-
-**铁律：任何 merge / 移动 / 改名 / 删除，都必须以这条命令收尾。**
-没跑它，索引就和磁盘对不上，双链会指向不存在的书，校验会报假警报。
-
-### 3. 客观事实和主观内容分开存
-
-| | 来自哪里 | 谁维护 |
+| | Comes from | Kept by |
 |---|---|---|
-| 书名 / 作者 / 格式 / 体积 / 有声书 / md5 | **扫描磁盘** | 没人，自动 |
-| 标签 / 难度 / 读没读 | `_索引/书目补充.tsv` | 你 |
-| 一句话简介 / 趣味观点 / 三项评分 / 封面 URL | `_索引/卡片数据.tsv` | 你（或让 AI 起草） |
-| 读书笔记 | `_索引/书目/*.md` 的「我的笔记」以下 | 你，**生成器永不覆盖** |
+| Title, author, formats, size, audiobook, md5 | **scanning the disk** | nobody, automatic |
+| Tags, difficulty, read or not | `_索引/书目补充.tsv` | you |
+| One-line summary, fun fact, three ratings, cover URL | `_索引/卡片数据.tsv` | you (or the AI drafts it) |
+| Reading notes | below "我的笔记" in `_索引/书目/*.md` | you; **the generator never overwrites it** |
 
-生成器只重写 `<!-- AUTO:START -->` 到 `<!-- AUTO:END -->` 之间的内容。
+The generator only rewrites the part between `<!-- AUTO:START -->` and `<!-- AUTO:END -->`.
 
----
-
-## 产出长什么样
-
-- **`书库总览.html`** — 单文件、离线可看、自动深色模式的书墙：封面 + 三项评分 + 一句话 + 趣味观点，
-  支持搜索和按评分排序。没有真封面的书自动生成渐变占位图。
-- **`_索引/书目/*.md`** — 一本书一篇笔记，含 `[[作者]]` `[[分类]]` 双链，
-  用 Obsidian 打开整个书库文件夹即可用。
-- **`_索引/文件清单.tsv`** — 每个文件的 `路径 + 字节数 + md5`。
-  这是**只提交结构、不提交书**的 Git 策略能成立的关键：
-  换机器 `clone` → `--restore` 复原目录骨架 → 把书放回去 → `--verify` 确认一个不差。
-
----
-
-## 安装
+## 4 · Install
 
 ```bash
 git clone https://github.com/GabrielPower1969/ebook-assistant-skill.git
 cd ebook-assistant-skill
-./install.sh /path/to/your/ebook-library
-```
-
-装进去的东西：
-
-```
-你的书库/
-├── AGENTS.md                       ← 跨 AI 工具的统一入口（Claude Code / Codex / Cursor / Gemini CLI 都读）
-├── .gitignore                      ← 白名单策略：只提交结构，书本身一律挡在版本库外
-├── .claude/skills/library-keeper/  ← Claude Code Skill
-├── _索引/
-│   ├── build_index.py   build_html.py   模板/书库总览.css
-│   ├── 整理规则.md       ← 书库的「宪法」，人和 AI 读同一份
-│   ├── 书目补充.tsv      卡片数据.tsv
-│   └── 书目/ 分类/ 作者/ 书单/ _操作日志/
-└── 00-收件箱/ 01-思维与决策/ … 99-资料与说明书/
-```
-
-然后：
-
-```bash
-# 把书丢进 00-收件箱/，然后对 Claude Code 说一句「整理收件箱」
-python3 _索引/build_index.py          # 或者自己跑
+./install.sh /path/to/your/ebook-library     # safe to re-run: existing rules and TSVs are kept
+cd /path/to/your/ebook-library
+# drop books into 00-收件箱/, then tell Claude Code: 整理收件箱 ("tidy the inbox")
+python3 _索引/build_index.py                  # or run the rebuild yourself
 open 书库总览.html
 ```
 
-其他 AI 工具没有 Skill 机制也没关系——`AGENTS.md` 是通用约定，它们会自己读。
+<img alt="Terminal: install.sh copies the skill, the rulebook and AGENTS.md and creates 14 category folders; build_index.py indexes 8 books, 8 authors and 15 files, lists 3 books still without a card, and updates the HTML; --verify reports the library matches the manifest with no duplicates" src="docs/readme/terminal.svg" width="100%">
 
----
+<sub>Real output of the demo run (paths shortened to "…"). The AI tidy-up itself was not part of this run; the inbox file was left for it.</sub>
 
-## 常用命令
+| You need | Version | Why |
+|---|---|---|
+| Python | 3 | The two generators; standard library only |
+| Claude Code | any recent | Loads the skill from `.claude/skills/library-keeper/` |
+| or another AI tool | Codex, Cursor, Gemini CLI … | They read `AGENTS.md`, the same rules without the skill mechanism |
+| Obsidian | optional | Open the library folder to browse the notes and `[[links]]` |
+| Git | optional | Track structure, never the books (see below) |
+
+**Other commands:**
 
 ```bash
-python3 _索引/build_index.py            # 改过任何结构后必跑：索引 + 清单 + HTML
-python3 _索引/build_index.py --verify   # 校验：丢失 / 新增 / 内容改变 / 跨文件夹 MD5 重复
-python3 _索引/build_index.py --restore  # 按清单复原空目录骨架（新机器 clone 之后用）
+python3 _索引/build_index.py --verify    # lost, new, changed or duplicated files against the manifest
+python3 _索引/build_index.py --restore   # recreate the empty folder skeleton from the manifest (after a clone)
 ```
 
----
+**Structure in Git, books out of it.** `install.sh` writes a whitelist `.gitignore`: only rules, scripts, TSVs and notes are committed. On a new machine you `clone`, run `--restore` to rebuild the folders, put the books back, and `--verify` confirms not one file is missing or changed.
 
-## 一次真实整理长什么样
+<details><summary><b>What install.sh puts in your library</b></summary>
 
-这套规则是从一个 165 本书 / 844 个文件 / 约 6 GB 的库里长出来的。最近一次整理：
+```
+your-library/
+├── AGENTS.md                       entry point for every AI tool
+├── .gitignore                      whitelist: structure in, books out
+├── .claude/skills/library-keeper/  the Claude Code skill
+├── _索引/
+│   ├── build_index.py   build_html.py   模板/书库总览.css
+│   ├── 整理规则.md       the rulebook, read by people and AI alike
+│   ├── 书目补充.tsv      卡片数据.tsv
+│   └── 书目/ 分类/ 作者/ 书单/ _操作日志/
+└── 00-收件箱/ 01-思维与决策/ … 12-传记与人物/ 99-资料与说明书/
+```
 
-1. **合并新书** — 根目录躺着 5 个下载来的乱文件夹。其中一个塞了同一作者的 7 本 epub，
-   拆成 7 个书文件夹；一个是 147 段 mp3 的有声书，收进 `audio/` 并重编三位序号。
-2. **批量改名** — 51 个文件夹套用命名 v2：补中译名（`Man's Search for Meaning` →
-   `活出生命的意义 Man's Search for Meaning`）、补英文原名（`长尾理论` → `长尾理论 The Long Tail`）、
-   多作者收敛成 `第一作者 等`、版本号统一成全角 `（第2版）`。43 个内层文件跟着改名。
-3. **同步引用** — 两个 TSV 的外键列、31 篇书目笔记的文件名、全库 `[[双链]]`，一起改。
-4. **落日志** — 完整 `from → to` 写进 `_索引/_操作日志/`，可回滚。
-5. **重建** — `build_index.py`：165 本、0 个重名告警、0 个失效外键、HTML 同步更新。
+</details>
 
-### 踩过的坑，都写进规则了
+## 5 · The architecture in plain words
 
-- **删目录之前先把里面的东西全看一遍。** 这次就因为音频文件夹里混着两张封面图，
-  `mv` 完 mp3 就 `rm -rf`，把封面一起干掉了。规则里那条「绝不静默删除」现在多了一句注脚。
-- **不要猜译名，也不要猜作者。** 两本冷笑话书的作者查不到，一度写了个看着挺像的名字，
-  最后还是删掉了——错的元数据比没有元数据更糟。
-- **改名的成本 90% 在同步引用，不在改名本身。** 所以映射表要先出、日志要落盘、外键校验要进脚本。
+Think of it as **a small library with a strict librarian and a card catalogue**. Each book sits on exactly one shelf. The catalogue cards (the index) can point to the same book from many places: by author, by topic, by reading list. The librarian (your AI tool) follows a written rulebook, and after every change re-types the whole catalogue from what is actually on the shelves, so it can never drift.
 
----
-
-## 设计原则（为什么这么定）
-
-| # | 原则 | 依据 |
+| Part | In plain words | Where in the code |
 |---|---|---|
-| 1 | 一本书 = 一个文件夹 | 图书馆学 FRBR：作品只有一个，epub/pdf/有声书只是不同载体 |
-| 2 | 编号永久不变，只增不改，宁留空号 | 卢曼卡片盒 9 万张卡从不重排——重排会让所有旧链接一起失效 |
-| 3 | 物理位置唯一，多重归属靠链接 | 摘抄本传统：卡片只能待一个盒子，主题标签让它属于任意多个主题 |
-| 4 | 人机双入口，都只指路不倾倒 | Agent Skills 的渐进披露：先给一句话描述，命中了才读全文 |
-| 5 | 结构进 Git，二进制不进 | 规则和索引要能迭代能回溯，书本身不该进版本库 |
-| 6 | 名字即身份 | 文件系统只有名字这一个把手 |
-| 7 | 定期「用」，而不是定期「整」 | 收藏家谬误：收藏 ≠ 学会 |
+| The rulebook | Naming, categories, what to do with duplicates, never delete silently. | [`skills/library-keeper/references/整理规则.md`](skills/library-keeper/references/整理规则.md) |
+| The librarian's card | The short version an AI reads first; points to the rulebook. | [`skills/library-keeper/SKILL.md`](skills/library-keeper/SKILL.md), [`templates/AGENTS.md`](templates/AGENTS.md) |
+| The catalogue maker | Walks the shelves, gives each book its id, writes notes, catalogue and manifest, checks for duplicates. | [`scripts/build_index.py`](scripts/build_index.py) |
+| The display window | Turns the catalogue and your cards into one offline web page. | [`scripts/build_html.py`](scripts/build_html.py), [`scripts/模板/书库总览.css`](scripts/模板/书库总览.css) |
+| Your own cards | Tags, ratings, summaries: the only things you type by hand. | [`templates/书目补充.tsv`](templates/书目补充.tsv), [`templates/卡片数据.tsv`](templates/卡片数据.tsv) |
+| The front door | Copies all of the above into a library and builds the 14 shelves. | [`install.sh`](install.sh) |
 
-> **「组织是必要的，但不充分——一个整理得很漂亮的空系统，依然是空的。」**
->
-> **「不要收集得更少，要处理得更多。」**
+**Follow one book** (an example of what the skill is told to do): a file called `【精品汇-412】Walden@www.xxx.com.epub` lands in `00-收件箱/`. You say "tidy the inbox". The AI reads `SKILL.md`, then the rulebook, looks up the title and author, and creates `07-心理与人生/瓦尔登湖 Walden - 亨利·戴维·梭罗 Henry David Thoreau/` with the EPUB inside, named after the folder. It writes the move to `_索引/_操作日志/`. Then it runs `build_index.py`, which gives the book its 8-character id, writes its note, adds a row to the catalogue and the manifest, and regenerates `书库总览.html`, where the book now appears with a placeholder cover and a hint to write its card.
 
-所以规则文档的最后一条是：读完一本，把状态改成「已读」，在书目笔记里用自己的话写三行。
-这套系统的价值全在这一步。
+**Why it is built this way:**
+
+| # | Principle | Where it comes from |
+|---|---|---|
+| 1 | One book = one folder | Library science (FRBR): one work, many carriers (EPUB, PDF, audio). |
+| 2 | Ids never change, only grow | Luhmann's slip box: renumbering breaks every old link. |
+| 3 | One physical place, many links | Commonplace books: a card sits in one box, tags put it in many topics. |
+| 4 | Short entry for people and AI, details on demand | Progressive disclosure, as in agent skills. |
+| 5 | Structure in Git, binaries out | Rules and index can evolve and be rolled back; books do not belong in version control. |
+| 6 | The name is the identity | A file system only has names to hold on to. |
+| 7 | Use the library, not just tidy it | A well-organised empty system is still empty. |
+
+<details><summary><b>Lessons from a real tidy-up (written into the rules)</b></summary>
+
+The rules grew out of a real library of about 165 books and 844 files. One tidy-up merged 5 messy download folders (one held 7 books by the same author, another a 147-part audiobook), renamed 51 folders and 43 files to the bilingual naming, updated the two TSVs, 31 notes and every `[[link]]`, logged every `from → to`, and ended with 0 duplicate warnings and 0 broken references.
+
+- **Look inside a folder before deleting it.** An audio folder once held two cover images; moving the MP3s and then deleting the folder lost them. "Never delete silently" now has a footnote.
+- **Do not guess translations or authors.** A plausible-looking author name was invented once and later removed: wrong metadata is worse than none.
+- **90% of the cost of a rename is updating references.** So the mapping comes first, the log is written to disk, and the reference check lives in the script.
+
+</details>
 
 ---
 
-## 目录
+<details><summary><b>中文速览</b></summary>
 
-```
-ebook-assistant-skill/
-├── install.sh                              一键装进你的书库
-├── skills/library-keeper/
-│   ├── SKILL.md                            Claude Code Skill 本体
-│   └── references/整理规则.md               完整规则（书库的宪法）
-├── scripts/
-│   ├── build_index.py                      索引 + 清单 + 校验 + 复原
-│   ├── build_html.py                       书库总览.html 生成器
-│   └── 模板/书库总览.css                    网页样式
-└── templates/
-    ├── AGENTS.md                           跨 AI 工具入口
-    ├── 书目补充.tsv / 卡片数据.tsv           两个手动维护的表（空模板）
-    └── gitignore-whitelist                 白名单式 .gitignore
-```
+**一句话：** 用 AI 管理本地电子书库的完整方案：规则 + 生成器 + Claude Code Skill。把书丢进收件箱，对 AI 说「整理收件箱」，它每次都按同一套规则改名、归类、记日志，并且**每次都以重建索引和网页总览收尾**。
 
-## License
+**怎么装：** `./install.sh /你的书库路径`，然后把书丢进 `00-收件箱/`，对 Claude Code 说「整理收件箱」，或自己跑 `python3 _索引/build_index.py`，打开 `书库总览.html`。其他 AI 工具（Codex、Cursor、Gemini CLI）读根目录的 `AGENTS.md`。
 
-MIT
+**架构一句话：** 文件归分类管（一本书只待一个地方），检索归索引层管（同一本书可以出现在任意多个地方）。名字即身份：`中文书名 English Title - 中文作者 English Author`，全库唯一，8 位稳定编号查重；客观事实扫盘得到，主观内容写在两个 TSV 和「我的笔记」里，生成器永不覆盖。
+
+- 常用命令：`build_index.py`（改过任何结构后必跑）、`--verify`（校验丢失 / 新增 / 改变 / 重复）、`--restore`（新机器 clone 后复原目录骨架）。
+- Git 只提交结构，不提交书：换机器 `clone` → `--restore` → 放回书 → `--verify`。
+- 截图里的书库是演示数据：八本公版书，简介和评分是示例卡片。
+
+</details>
+
+<sub>MIT licence (see [LICENSE](LICENSE)) · Gabriel Chen · Christchurch, New Zealand</sub>
